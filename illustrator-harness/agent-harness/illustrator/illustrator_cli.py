@@ -16,7 +16,14 @@ import click
 import pythoncom
 
 from cli_anything.illustrator.utils.ai_backend import detect_illustrator, launch_illustrator
-from cli_anything.illustrator.core import project, layers, text, shapes, export as export_mod
+# 模块必须起别名：下面的 @cli.group() 会定义同名的 project / layer / text /
+# shape / export 函数，直接 import 名字会被这些 click Group 覆盖，
+# 结果是 project.create_document 变成 'Group' object has no attribute。
+from cli_anything.illustrator.core import project as project_mod
+from cli_anything.illustrator.core import layers as layers_mod
+from cli_anything.illustrator.core import text as text_mod
+from cli_anything.illustrator.core import shapes as shapes_mod
+from cli_anything.illustrator.core import export as export_mod
 from cli_anything.illustrator.utils.repl_skin import ReplSkin
 
 _JSON_HELP = "JSON output (machine-readable)"
@@ -64,7 +71,7 @@ def project():
 @click.pass_context
 def project_new(ctx, width, height, color_mode):
     """Create a new document."""
-    result = project.create_document(width, height, color_mode)
+    result = project_mod.create_document(width, height, color_mode)
     ctx.obj["app"] = launch_illustrator(visible=ctx.obj.get("visible", True))
     _output(ctx, result)
 
@@ -73,7 +80,7 @@ def project_new(ctx, width, height, color_mode):
 @click.pass_context
 def project_open(ctx, path):
     """Open an existing document."""
-    result = project.open_document(path)
+    result = project_mod.open_document(path)
     ctx.obj["app"] = launch_illustrator(visible=ctx.obj.get("visible", True))
     _output(ctx, result)
 
@@ -83,7 +90,7 @@ def project_open(ctx, path):
 def project_save(ctx, path):
     """Save the active document."""
     app = _get_app(ctx)
-    result = project.save_document(app, path)
+    result = project_mod.save_document(app, path)
     _output(ctx, result)
 
 @project.command("info")
@@ -91,7 +98,7 @@ def project_save(ctx, path):
 def project_info(ctx):
     """Show active document information."""
     app = _get_app(ctx)
-    result = project.get_document_info(app)
+    result = project_mod.get_document_info(app)
     _output(ctx, result)
 
 # ════════════════════════ layer ════════════════════════
@@ -105,7 +112,7 @@ def layer():
 def layer_list(ctx):
     """List all layers."""
     app = _get_app(ctx)
-    result = layers.list_layers(app)
+    result = layers_mod.list_layers(app)
     _output(ctx, result)
 
 @layer.command("add")
@@ -114,7 +121,7 @@ def layer_list(ctx):
 def layer_add(ctx, name):
     """Add a new layer."""
     app = _get_app(ctx)
-    result = layers.add_layer(app, name)
+    result = layers_mod.add_layer(app, name)
     _output(ctx, result)
 
 @layer.command("remove")
@@ -123,7 +130,7 @@ def layer_add(ctx, name):
 def layer_remove(ctx, index):
     """Remove a layer by index."""
     app = _get_app(ctx)
-    result = layers.remove_layer(app, index)
+    result = layers_mod.remove_layer(app, index)
     _output(ctx, result)
 
 @layer.command("hide")
@@ -132,7 +139,7 @@ def layer_remove(ctx, index):
 def layer_hide(ctx, index):
     """Hide a layer."""
     app = _get_app(ctx)
-    result = layers.set_layer_visibility(app, index, False)
+    result = layers_mod.set_layer_visibility(app, index, False)
     _output(ctx, result)
 
 @layer.command("show")
@@ -141,7 +148,7 @@ def layer_hide(ctx, index):
 def layer_show(ctx, index):
     """Show a layer."""
     app = _get_app(ctx)
-    result = layers.set_layer_visibility(app, index, True)
+    result = layers_mod.set_layer_visibility(app, index, True)
     _output(ctx, result)
 
 # ════════════════════════ text ════════════════════════
@@ -163,7 +170,7 @@ def text():
 def text_add(ctx, content, x, y, font_size, font_name, r, g, b):
     """Add a text frame."""
     app = _get_app(ctx)
-    result = text.add_text(app, content, x, y, font_size, font_name, (r, g, b))
+    result = text_mod.add_text(app, content, x, y, font_size, font_name, (r, g, b))
     _output(ctx, result)
 
 @text.command("list")
@@ -171,7 +178,7 @@ def text_add(ctx, content, x, y, font_size, font_name, r, g, b):
 def text_list(ctx):
     """List all text frames."""
     app = _get_app(ctx)
-    result = text.list_text_frames(app)
+    result = text_mod.list_text_frames(app)
     _output(ctx, result)
 
 # ════════════════════════ shape ════════════════════════
@@ -192,7 +199,7 @@ def shape():
 def shape_rect(ctx, x, y, w, h, fill_r, fill_g, fill_b):
     """Add a rectangle."""
     app = _get_app(ctx)
-    result = shapes.add_rectangle(app, x, y, w, h, (fill_r, fill_g, fill_b))
+    result = shapes_mod.add_rectangle(app, x, y, w, h, (fill_r, fill_g, fill_b))
     _output(ctx, result)
 
 @shape.command("ellipse")
@@ -207,7 +214,7 @@ def shape_rect(ctx, x, y, w, h, fill_r, fill_g, fill_b):
 def shape_ellipse(ctx, cx, cy, rx, ry, fill_r, fill_g, fill_b):
     """Add an ellipse."""
     app = _get_app(ctx)
-    result = shapes.add_ellipse(app, cx, cy, rx, ry, (fill_r, fill_g, fill_b))
+    result = shapes_mod.add_ellipse(app, cx, cy, rx, ry, (fill_r, fill_g, fill_b))
     _output(ctx, result)
 
 @shape.command("circle")
@@ -221,7 +228,7 @@ def shape_ellipse(ctx, cx, cy, rx, ry, fill_r, fill_g, fill_b):
 def shape_circle(ctx, cx, cy, radius, fill_r, fill_g, fill_b):
     """Add a circle."""
     app = _get_app(ctx)
-    result = shapes.add_circle(app, cx, cy, radius, (fill_r, fill_g, fill_b))
+    result = shapes_mod.add_circle(app, cx, cy, radius, (fill_r, fill_g, fill_b))
     _output(ctx, result)
 
 @shape.command("polygon")
@@ -236,7 +243,7 @@ def shape_circle(ctx, cx, cy, radius, fill_r, fill_g, fill_b):
 def shape_polygon(ctx, cx, cy, radius, sides, fill_r, fill_g, fill_b):
     """Add a polygon."""
     app = _get_app(ctx)
-    result = shapes.add_polygon(app, cx, cy, radius, sides, (fill_r, fill_g, fill_b))
+    result = shapes_mod.add_polygon(app, cx, cy, radius, sides, (fill_r, fill_g, fill_b))
     _output(ctx, result)
 
 @shape.command("star")
@@ -249,7 +256,7 @@ def shape_polygon(ctx, cx, cy, radius, sides, fill_r, fill_g, fill_b):
 def shape_star(ctx, cx, cy, outer, inner, points):
     """Add a star."""
     app = _get_app(ctx)
-    result = shapes.add_star(app, cx, cy, outer, inner, points)
+    result = shapes_mod.add_star(app, cx, cy, outer, inner, points)
     _output(ctx, result)
 
 @shape.command("list")
@@ -257,7 +264,7 @@ def shape_star(ctx, cx, cy, outer, inner, points):
 def shape_list(ctx):
     """List all path items."""
     app = _get_app(ctx)
-    result = shapes.list_path_items(app)
+    result = shapes_mod.list_path_items(app)
     _output(ctx, result)
 
 # ════════════════════════ export ════════════════════════

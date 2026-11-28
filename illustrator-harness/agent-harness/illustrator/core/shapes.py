@@ -68,10 +68,15 @@ def add_rounded_rectangle(app, x: float = 100, y: float = 100,
 def add_polygon(app, cx: float = 200, cy: float = 200,
                 radius: float = 100, sides: int = 6,
                 fill_rgb: tuple = (128, 128, 128)) -> dict:
-    """Add a regular polygon."""
+    """Add a regular polygon centred on (cx, cy).
+
+    实测确认 JSX 的 pathItems.polygon 签名是 (centerX, centerY, radius, sides)，
+    两个坐标参数不是 (top, left)。旧代码写成 polygon({cy}, {cx}, ...) 把 x/y 对调，
+    图形会跑到画板外。
+    """
     js = f"""
     var doc = app.activeDocument;
-    var poly = doc.pathItems.polygon({cy}, {cx}, {radius}, {sides});
+    var poly = doc.pathItems.polygon({cx}, {cy}, {radius}, {sides});
     {_js_color(*fill_rgb)}
     poly.fillColor = c;
     poly.filled = true;

@@ -11,7 +11,7 @@ try:
     from cli_anything.wps.utils.wps_backend import (
         find_wps, create_document, save_as, export_pdf,
         close_document, quit_app, get_version,
-        PROGID_MAP,
+        PROGID_TABLE, active_backend, resolve_backend,
     )
     COM_AVAILABLE = True
 except ImportError:
@@ -177,8 +177,8 @@ def export(
     """
     if not COM_AVAILABLE:
         raise RuntimeError(
-            "WPS COM 自动化不可用。请在 Windows 上运行并确保 WPS Office 已安装。"
-            "此外需安装 pywin32: pip install pywin32"
+            "Office COM 自动化不可用。请在 Windows 上运行，并确保已安装 "
+            "WPS Office 或 Microsoft Office。此外需安装 pywin32: pip install pywin32"
         )
 
     preset_info = get_preset_info(preset)
@@ -204,7 +204,16 @@ def export(
     doc = None
     try:
         app = find_wps(doc_type)
-        app.Visible = False  # 后台运行
+        # 静默运行：两套套件对 Visible/DisplayAlerts 的支持不完全一致，
+        # 单独 try 以免某个属性不被支持时整个导出失败。
+        try:
+            app.Visible = False  # 后台运行
+        except Exception:
+            pass
+        try:
+            app.DisplayAlerts = 0  # 不弹保存/覆盖提示
+        except Exception:
+            pass
 
         doc = create_document(app, doc_type)
         _fill_document(doc, project, doc_type)
@@ -223,8 +232,9 @@ def export(
             "extension": extension,
             "preset": preset,
             "file_size": file_size,
-            "method": "wps-com-automation",
-            "wps_version": get_version(app),
+            "method": "office-com-automation",
+            "backend": active_backend(doc_type),
+            "office_version": get_version(app),
         }
 
         close_document(doc, save=False)
@@ -461,35 +471,80 @@ def _fill_calc(doc, project: Dict[str, Any]) -> None:
                 pass
 
 
+# PowerPoint 占位符类型（ppPlaceholderType）
+PP_PLACEHOLDER_TITLE = 1
+PP_PLACEHOLDER_BODY = 2
+PP_PLACEHOLDER_CENTER_TITLE = 3
+PP_PLACEHOLDER_SUBTITLE = 4
+PP_PLACEHOLDER_VERTICAL_TITLE = 5
+PP_PLACEHOLDER_OBJECT = 7
+
+# 版式（ppLayoutType）
+PP_LAYOUT_TITLE_ONLY = 1
+PP_LAYOUT_TEXT = 2
+PP_LAYOUT_TITLE = 5  # 标题幻灯片（标题 + 副标题）
+
+
 def _fill_impress(doc, project: Dict[str, Any]) -> None:
-    """将内容填充到 WPS Impress 演示文稿。"""
+    """将内容填充到演示文稿。
+
+    注意：PowerPoint 的 Presentations.Add() 创建的演示文稿是空的
+    （Slides.Count == 0），WPS 某些版本会自带一页。因此这里不能假设第 1 页
+    一定存在，统一用 Slides.Add 逐页追加。
+    """
     slides = project.get("slides", [])
 
-    # 如果内容为空，至少保留一张幻灯片
+    # 如果内容为空，至少保留一张空白幻灯片
     if not slides:
+        if doc.Slides.Count == 0:
+            doc.Slides.Add(1, PP_LAYOUT_TITLE_ONLY)
         return
 
     for si, slide_data in enumerate(slides):
-        if si == 0:
-            slide = doc.Slides(1)
-        else:
-            slide = doc.Slides.Add(si + 1, 2)  # ppLayoutText = 2
+        title = slide_data.get("title", "") or ""
+        content = slide_data.get("content", "") or ""
 
-        # 设置标题和内容（通过占位符）
-        title = slide_data.get("title", "")
-        content = slide_data.get("content", "")
+        # 第 1 页用「标题幻灯片」版式，其余用「标题和文本」
+        layout = PP_LAYOUT_TITLE if si == 0 else PP_LAYOUT_TEXT
+        slide = doc.Slides.Add(si + 1, layout)
+
+        title_set = False
+        body_set = False
 
         for shape in slide.Shapes:
             try:
-                if shape.Type == 14 and title:  # msoPlaceholder = 14
-                    if "Title" in str(shape.PlaceholderFormat.Type):
-                        shape.TextFrame.TextRange.Text = title
+                if not shape.HasTextFrame:
+                    continue
+                placeholder_type = shape.PlaceholderFormat.Type
             except Exception:
-                pass
-            try:
-                if shape.HasTextFrame and content:
+                continue
+
+            if not title_set and placeholder_type in (
+                PP_PLACEHOLDER_TITLE,
+                PP_PLACEHOLDER_CENTER_TITLE,
+                PP_PLACEHOLDER_VERTICAL_TITLE,
+            ):
+                if title:
+                    shape.TextFrame.TextRange.Text = title
+                    title_set = True
+                continue
+
+            if not body_set and placeholder_type in (
+                PP_PLACEHOLDER_BODY,
+                PP_PLACEHOLDER_SUBTITLE,
+                PP_PLACEHOLDER_OBJECT,
+            ):
+                if content:
                     shape.TextFrame.TextRange.Text = content
-            except Exception:
-                pass
+                    body_set = True
+                continue
+
+        # 版式里没有占位符时，退化为直接画文本框，避免内容丢失
+        if title and not title_set:
+            box = slide.Shapes.AddTextbox(1, 40, 30, 640, 70)  # msoTextOrientationHorizontal
+            box.TextFrame.TextRange.Text = title
+        if content and not body_set:
+            box = slide.Shapes.AddTextbox(1, 40, 120, 640, 300)
+            box.TextFrame.TextRange.Text = content
 
 

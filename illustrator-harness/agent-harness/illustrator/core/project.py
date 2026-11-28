@@ -28,7 +28,10 @@ def create_document(width: float = 612.0, height: float = 792.0,
         color_mode: "RGB" or "CMYK"
     """
     app = _get_app()
-    doc = app.Documents.Add()
+    # Documents.Add() 的返回值在 Illustrator COM 里是一个无效代理
+    # （访问 .Name 会抛 AttributeError: Add.Name），必须改用 ActiveDocument。
+    app.Documents.Add()
+    doc = app.ActiveDocument
     # Set artboard size via JavaScript
     js = f"""
     var doc = app.activeDocument;
@@ -55,7 +58,8 @@ def open_document(path: str) -> dict:
         raise FileNotFoundError(f"File not found: {path}")
 
     app = _get_app()
-    doc = app.Open(os.path.abspath(path))
+    app.Open(os.path.abspath(path))
+    doc = app.ActiveDocument
 
     return {
         "name": doc.Name,
